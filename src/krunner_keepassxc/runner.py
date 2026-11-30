@@ -13,7 +13,7 @@ from .autotype import Autotype, AutotypeError
 from .autotype import is_available as autotype_available
 from .clipboard import Clipboard
 from .commands import Command, parse
-from .keepass import KeepassPasswords
+from .keepass import KeepassPasswords, SecretError
 from .osd import show_osd
 from .search import match_hint, search
 from .types import Config, Entry
@@ -335,7 +335,12 @@ class KeepassRunner(ServiceInterface):
 			elif field == 'totp':
 				value, what = await self.kp.get_totp(path), 'TOTP'
 			else:
-				value, what = await self.kp.get_secret(path), 'password'
+				try:
+					value, what = await self.kp.get_secret(path), 'password'
+				except SecretError as e:
+					print(f'could not get the password: {e}', flush=True)
+					value, what = '', 'password'
+					await self._feedback('Could not get the password from KeePassXC', error=True)
 
 			if mode == 'copy':
 				await self.copy_to_clipboard(value, what)

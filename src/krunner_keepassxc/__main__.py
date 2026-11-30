@@ -1,7 +1,7 @@
 import argparse
 import asyncio
 
-from krunner_keepassxc.keepass import KeepassPasswords
+from krunner_keepassxc.keepass import KeepassPasswords, SecretError
 from krunner_keepassxc.runner import Runner
 
 from . import __version__
@@ -68,7 +68,11 @@ async def main() -> None:
 			entries = list(filter(lambda e: e["label"] == args.password, await kp.get_entries()))
 			if len(entries) > 0:
 				for entry in entries:
-					secret = await kp.get_secret(entry["path"])
+					try:
+						secret = await kp.get_secret(entry["path"])
+					except SecretError as e:
+						print(f'{entry["label"]} ({entry["attributes"]["Path"]}): could not get the password ({e})')
+						continue
 					print(f'{entry["label"]} ({entry["attributes"]["Path"]}): {secret}')
 			else:
 				print('Nothing found')

@@ -14,6 +14,7 @@ from dbus_fast.aio import MessageBus
 
 import krunner_keepassxc.config
 from krunner_keepassxc.autotype import AutotypeError
+from krunner_keepassxc.keepass import SecretError
 from krunner_keepassxc.osd import show_osd
 from krunner_keepassxc.runner import KeepassRunner
 from krunner_keepassxc.types import Config, Entry
@@ -223,6 +224,19 @@ class RunTests(unittest.IsolatedAsyncioTestCase):
 		await asyncio.gather(*self.runner._tasks)
 		self.assertEqual(autotype.typed, [])
 		self.assertEqual(self.clipboard.copied, ['secret of Mail', '123456'])
+
+	async def test_secret_error_shows_feedback(self) -> None:
+		async def fail(_path: str) -> str:
+			raise SecretError('no session')
+		cast(Any, self.runner.kp).get_secret = fail
+		self.runner.config['feedback'] = 'error'
+		shown: list[tuple[str, str]] = []
+		async def osd(_bus: object, text: str, icon: str) -> None:
+			shown.append((text, icon))
+		with mock.patch('krunner_keepassxc.runner.show_osd', osd), contextlib.redirect_stdout(io.StringIO()):
+			await run(self.runner, self.entries[0]['path'], '')
+		self.assertEqual(self.clipboard.copied, [])
+		self.assertEqual(shown, [('Could not get the password from KeePassXC', 'dialog-warning')])
 
 	async def test_clipboard_is_cleared_after_the_delay(self) -> None:
 		self.runner.config['clipboard_clear_delay'] = 1

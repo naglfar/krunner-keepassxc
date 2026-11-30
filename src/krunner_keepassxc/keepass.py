@@ -12,6 +12,10 @@ from .dhcrypto import dhcrypto
 from .types import Config, Entry
 
 
+class SecretError(Exception):
+	"""the secret couldn't be retrieved or decrypted, also with a new session"""
+
+
 class KeepassPasswords:
 	"""
 	Secret Service client for KeePassXC (dbus-fast).
@@ -91,7 +95,9 @@ class KeepassPasswords:
 		return self._session
 
 	def clear_session(self) -> None:
+		"""the next get_session() opens a new session, with a new key pair"""
 		self._session = None
+		self.crypto = dhcrypto()
 
 	def is_keepass_installed(self) -> bool:
 		return subprocess.call(['which', "keepassxc"], stdout=subprocess.PIPE, stderr=subprocess.PIPE) == 0
@@ -281,32 +287,31 @@ class KeepassPasswords:
 				if not await future:
 					return ''
 
-		# (session, parameters, value, content type) as returned by GetSecret
-		result: Any = None
+		return await self._read_secret(path_iface)
 
-		try:
-			session = await self.get_session()
-			result = await path_iface.call_get_secret(str(session))
-		except DBusError as e:
-			if e.type == 'org.freedesktop.Secret.Error.NoSession':
-				# retry with a new session
-				try:
-					self.clear_session()
-					session = await self.get_session()
-					result = await path_iface.call_get_secret(str(session))
-				except DBusError as retry_error:
-					print(retry_error)
-			else:
-				print(e)
-
-
-		if result:
-			if not self.crypto.active:
-				secret = bytes(result[2]).decode('utf-8')
-			else:
-				secret = self.crypto.decrypt_message(result)
-
-			return secret
-
-		return ''
+	async def _read_secret(self, item_iface: Any) -> str:
+		"""
+		GetSecret of the item, decrypted. When the session is gone or the secret can't be decrypted
+		(e.g. KeePassXC derived a different key), once more with a new session and key pair.
+		"""
+		error: Exception | None = None
+		for attempt in range(2):
+			if attempt:
+				print(f'could not get the secret ({error!r}), retrying with a new session', flush=True)
+				self.clear_session()
+			try:
+				session = await self.get_session()
+				# (session, parameters, value, content type)
+				result = await item_iface.call_get_secret(str(session))
+				if not self.crypto.active:
+					return bytes(result[2]).decode('utf-8')
+				return self.crypto.decrypt_message(result)
+			except DBusError as e:
+				error = e
+				if e.type != 'org.freedesktop.Secret.Error.NoSession':
+					break
+			except ValueError as e:
+				# wrong padding or no UTF-8 (UnicodeDecodeError is a ValueError)
+				error = e
+		raise SecretError(str(error)) from error
 

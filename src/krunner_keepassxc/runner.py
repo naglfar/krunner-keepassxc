@@ -12,10 +12,11 @@ from . import config as config_module
 from .autotype import Autotype, AutotypeError
 from .autotype import is_available as autotype_available
 from .clipboard import Clipboard
+from .commands import Command, parse
 from .keepass import KeepassPasswords
 from .osd import show_osd
 from .search import match_hint, search
-from .types import Config
+from .types import Config, Entry
 
 BUS_NAME = "de.naglfar.krunner-keepassxc"
 OBJ_PATH="/krunner"
@@ -53,6 +54,8 @@ class KeepassRunner(ServiceInterface):
 	def _apply_config(self) -> None:
 		"""(re)evaluate the settings that are not read on each use"""
 		self.autotype: Autotype | None = None
+		# created on demand for the type command when auto-type is disabled in the settings
+		self._command_autotype: Autotype | None = None
 		if str(self.config.get('autotype', 'false')).lower() == 'true':
 			if autotype_available():
 				self.autotype = Autotype(self.app_name, delay=int(self.config.get('autotype_delay', 300)) / 1000)
@@ -150,15 +153,26 @@ class KeepassRunner(ServiceInterface):
 		except Exception as e:  # noqa: BLE001 - only log, there is nobody to report to
 			print(f'could not clear the clipboard: {e!r}', flush=True)
 
-	async def output(self, string: str, what: str = 'password') -> None:
-		"""auto-type the value if enabled, otherwise copy it to the clipboard"""
+	def _typer(self) -> Autotype | None:
+		"""the auto-type backend for the type command, also when auto-type is disabled in the settings"""
+		if self.autotype is None and self._command_autotype is None and autotype_available():
+			self._command_autotype = Autotype(self.app_name, delay=int(self.config.get('autotype_delay', 300)) / 1000)
+		return self.autotype or self._command_autotype
+
+	async def output(self, string: str, what: str = 'password', force_type: bool = False) -> None:
+		"""
+		auto-type the value if enabled, otherwise copy it to the clipboard;
+		force_type: type even when disabled in the settings (type command)
+		"""
 		if not string:
 			return
-		if self.autotype is None:
-			await self.copy_to_clipboard(string, what)
+		typer = self._typer() if force_type else self.autotype
+		if typer is None:
+			# when asked to type explicitly, tell why it was copied instead
+			await self.copy_to_clipboard(string, what, autotype_failed=force_type)
 			return
 		# don't block the D-Bus reply, krunner has to close before we can type
-		task = asyncio.create_task(self._autotype(self.autotype, string, what))
+		task = asyncio.create_task(self._autotype(typer, string, what))
 		self._tasks.add(task)
 		task.add_done_callback(self._tasks.discard)
 
@@ -211,14 +225,24 @@ class KeepassRunner(ServiceInterface):
 
 		matches:list = []
 
-		if len(query) > 2 and query.startswith(self.config['trigger']):
+		category = self.category
+		self.empty_action = ''
 
-			query = query[len(self.config['trigger']):].strip()
+		trigger = self.config['trigger']
+		query, command = parse(query[len(trigger):]) if query.startswith(trigger) else ('', Command())
+
+		# commands don't count for the minimum length ("ma !c" searches "ma")
+		if query and len(trigger + query) > 2:
 
 			if not self.cp.can_clip:
 				await self.cp.check_executables()
 
-			if not self.cp.can_clip:
+			if command.error:
+				matches = [
+					('', f"Invalid command {command.error}", 'dialog-warning', 100, 0.1, {})
+				]
+
+			elif not self.cp.can_clip:
 				matches = [
 					('', "No clipboard available", self.config['icon'], 100, 0.1, {})
 				]
@@ -239,12 +263,13 @@ class KeepassRunner(ServiceInterface):
 					]
 					self.empty_action = 'open-keepassxc'
 			else:
-				entries = search(await self.kp.get_entries(), query)[:self.config['max_entries']]
+				entries = search(self._with_field(await self.kp.get_entries(), command), query)[:self.config['max_entries']]
+				category = self._category(command)
 
 				matches = [
 				#	data, display text, icon, type (Plasma::QueryType), relevance (0-1), properties (subtext, category and urls)
 					(
-						entry["path"],
+						self._match_id(entry, command),
 						entry["label"],
 						self.config['icon'],
 						100,
@@ -263,7 +288,27 @@ class KeepassRunner(ServiceInterface):
 				self.last_match = time.time()
 
 		# same category for all results (including hints), otherwise they end up in separate groups
-		return [(*match[:5], {**match[5], 'category': Variant('s', self.category)}) for match in matches]
+		return [(*match[:5], {**match[5], 'category': Variant('s', category)}) for match in matches]
+
+	@staticmethod
+	def _with_field(entries: list[Entry], command: Command) -> list[Entry]:
+		"""with a field command only the entries having that field, once (not the extra TOTP entries)"""
+		if command.field is None:
+			return entries
+		attribute = 'otp' if command.field == 'totp' else 'UserName'
+		return [e for e in entries if ':' not in e['path'] and e['attributes'].get(attribute)]
+
+	@staticmethod
+	def _match_id(entry: Entry, command: Command) -> str:
+		# object paths can't contain ':', the parts after it are read by Run()
+		return ':'.join(filter(None, (entry['path'], command.field, command.mode)))
+
+	def _category(self, command: Command) -> str:
+		if command.mode is None and command.field is None:
+			return self.category
+		verb = command.mode or ('type' if self.autotype else 'copy')
+		what = {'user': 'user name', 'totp': 'TOTP'}.get(command.field or '', 'password')
+		return f'KeePassXC: {verb} {what}'
 
 	@dbus_method()
 	async def Run(self, match_id: DBusStr, action_id: DBusStr) -> DBusVariant:
@@ -276,28 +321,28 @@ class KeepassRunner(ServiceInterface):
 				self.kp.open_keepass()
 		else:
 
-			# 'copy' copies the value of the entry instead of auto-typing it
-			copy = action_id == 'copy'
-			if copy:
-				action_id = ''
-
-			# forcing action for specific entries (i.e. TOTP)
-			split_match = match_id.split(':')
-			if len(split_match) > 1:
-				match_id = split_match[0]
-				action_id = split_match[1]
-
-			output = self.copy_to_clipboard if copy else self.output
-			if action_id == 'user':
-				user = await self.kp.get_username(match_id)
-				await output(user, 'user name')
-			elif action_id == 'totp':
-				totp = await self.kp.get_totp(match_id)
-				if totp:
-					await output(totp, 'TOTP')
+			# the match id is the object path plus the field and mode of the extra TOTP entries
+			# and of commands ("github !cu"), they take precedence over the action
+			path, *options = match_id.split(':')
+			field = next((o for o in options if o in ('user', 'totp')), action_id)
+			if action_id == 'copy':
+				mode = 'copy'
 			else:
-				secret = await self.kp.get_secret(match_id)
-				await output(secret, 'password')
+				mode = next((o for o in options if o in ('copy', 'type')), '')
+
+			if field == 'user':
+				value, what = await self.kp.get_username(path), 'user name'
+			elif field == 'totp':
+				value, what = await self.kp.get_totp(path), 'TOTP'
+			else:
+				value, what = await self.kp.get_secret(path), 'password'
+
+			if mode == 'copy':
+				await self.copy_to_clipboard(value, what)
+			elif mode == 'type':
+				await self.output(value, what, force_type=True)
+			else:
+				await self.output(value, what)
 
 			# clear last_match to skip needless check_cache
 			self.last_match = 0

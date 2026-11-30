@@ -31,6 +31,20 @@ You can install the plugin through the krunner settings dialog or alternatively 
 * Keyboard: Press enter to copy the password to the clipboard
 * Keyboard: Press shift + enter to copy the username to the clipboard.
 
+### Commands
+For power users, a command appended to the search (separated by a space, anywhere in the query) chooses what happens with the entry, independent of the settings:
+
+| Letter | Effect |
+|--------|--------|
+| `c` | copy to the clipboard |
+| `t` | type (auto-type), also when `autotype` is disabled; copies instead if auto-type isn't available |
+| `u` | the user name instead of the password |
+| `o` | the TOTP instead of the password |
+
+Letters can be combined into one command: `github !cu` copies the user name of GitHub, `github !to` types its TOTP. With `u` or `o` only entries having a user name or TOTP are listed. The result group's heading shows what Enter will do (e.g. "KeePassXC: copy user name").
+
+The search itself isn't affected: only words starting with `!` and consisting of these letters are commands, everything else (e.g. `!important`, `Yahoo!`) is searched as usual, and a lone `!` while typing is ignored. Contradicting letters (`c` and `t`, `u` and `o`) show an error instead of the results, so nothing unexpected happens.
+
 ### config file ##
 On first start the plugin will create a config file with default values in `~/.config/krunner-keepassxc/config` (`~/.config` being $XDG_CONFIG_HOME) where you can add a few settings:
 - trigger word (default: empty)

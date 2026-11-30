@@ -13,5 +13,5 @@ X-KDE-PluginInfo-EnabledByDefault=true
 X-Plasma-API=DBus
 X-Plasma-DBusRunner-Service=de.naglfar.krunner-keepassxc
 X-Plasma-DBusRunner-Path=/krunner
-X-Plasma-Runner-Syntaxes=:q:
-X-Plasma-Runner-Syntax-Descriptions=Finds KeePassXC entries whose title, group, URL or user name contain :q:. Enter copies or types the password and Shift+Enter the user name.
+X-Plasma-Runner-Syntaxes=:q:,:q: !cu
+X-Plasma-Runner-Syntax-Descriptions=Finds KeePassXC entries whose title, group, URL or user name contain :q:. Enter copies or types the password and Shift+Enter the user name.,Appended commands choose what happens: c copies and t types; u takes the user name and o the TOTP instead of the password. Letters can be combined (e.g. !cu copies the user name).

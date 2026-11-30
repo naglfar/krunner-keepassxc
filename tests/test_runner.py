@@ -233,6 +233,69 @@ class RunTests(unittest.IsolatedAsyncioTestCase):
 		self.assertFalse(self.runner.busy)
 
 
+class CommandTests(unittest.IsolatedAsyncioTestCase):
+
+	async def asyncSetUp(self) -> None:
+		self.entries = [entry('Mail', user='stefan', otp=True), entry('Mailbox')]
+		self.runner = make_runner(self.entries)
+		self.clipboard = cast(FakeClipboard, self.runner.cp)
+
+	async def test_match_ids_and_category(self) -> None:
+		matches = await match(self.runner, 'mail !cu')
+		# only entries with a user name
+		self.assertEqual([m[0] for m in matches], [self.entries[0]['path'] + ':user:copy'])
+		self.assertEqual(matches[0][5]['category'].value, 'KeePassXC: copy user name')
+
+	async def test_totp_command_skips_the_extra_entries(self) -> None:
+		self.runner.kp.entries.append({**self.entries[0], 'label': 'Mail TOTP', 'path': self.entries[0]['path'] + ':totp'})  # type: ignore[attr-defined]
+		matches = await match(self.runner, 'mail !o')
+		self.assertEqual([m[0] for m in matches], [self.entries[0]['path'] + ':totp'])
+		self.assertEqual(matches[0][5]['category'].value, 'KeePassXC: copy TOTP')
+		# a mode keeps them, with their field
+		ids = [m[0] for m in await match(self.runner, 'mail !c')]
+		self.assertIn(self.entries[0]['path'] + ':totp:copy', ids)
+
+	async def test_contradicting_command(self) -> None:
+		matches = await match(self.runner, 'mail !ct')
+		self.assertEqual(texts(matches), ['Invalid command !ct: c (copy) and t (type) exclude each other'])
+		await run(self.runner, matches[0][0], '')
+		self.assertEqual(self.clipboard.copied, [])
+
+	async def test_minimum_length_without_commands(self) -> None:
+		self.assertEqual(await match(self.runner, 'ma !c'), [])
+
+	async def test_run_with_commands(self) -> None:
+		path = self.entries[0]['path']
+		await run(self.runner, path + ':user:copy', '')
+		await run(self.runner, path + ':totp', '')
+		# the field of the command wins over the action (Shift+Enter)
+		await run(self.runner, path + ':copy', 'user')
+		await run(self.runner, path + ':totp:copy', 'user')
+		self.assertEqual(self.clipboard.copied, ['stefan', '123456', 'stefan', '123456'])
+
+	async def test_copy_command_with_autotype(self) -> None:
+		autotype = FakeAutotype()
+		self.runner.autotype = cast(Any, autotype)
+		await run(self.runner, self.entries[0]['path'] + ':copy', '')
+		await asyncio.gather(*self.runner._tasks)
+		self.assertEqual(autotype.typed, [])
+		self.assertEqual(self.clipboard.copied, ['secret of Mail'])
+
+	async def test_type_command_without_autotype_setting(self) -> None:
+		autotype = FakeAutotype()
+		with mock.patch('krunner_keepassxc.runner.autotype_available', return_value=True), \
+				mock.patch('krunner_keepassxc.runner.Autotype', return_value=autotype):
+			await run(self.runner, self.entries[0]['path'] + ':user:type', '')
+			await asyncio.gather(*self.runner._tasks)
+		self.assertEqual(autotype.typed, ['stefan'])
+		self.assertEqual(self.clipboard.copied, [])
+
+	async def test_type_command_falls_back_to_the_clipboard(self) -> None:
+		with mock.patch('krunner_keepassxc.runner.autotype_available', return_value=False):
+			await run(self.runner, self.entries[0]['path'] + ':type', '')
+		self.assertEqual(self.clipboard.copied, ['secret of Mail'])
+
+
 class ActionsTests(unittest.IsolatedAsyncioTestCase):
 
 	async def ids(self, runner: KeepassRunner) -> list[str]:

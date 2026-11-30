@@ -22,8 +22,6 @@ class dhcryptoss:
 
 	DH_PRIME_1024 = int.from_bytes(DH_PRIME_1024_BYTES, 'big')
 
-	active = True
-
 	def __init__(self) -> None:
 		self.pkey = int.from_bytes(os.urandom(0x80), 'big')
 		self.pubkey = pow(2, self.pkey, self.DH_PRIME_1024)

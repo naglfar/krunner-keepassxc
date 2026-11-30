@@ -8,12 +8,28 @@ import pyotp
 from dbus_fast import DBusError, Variant
 from dbus_fast.aio import MessageBus
 
-from .dhcrypto import dhcrypto
+from .dhcrypto import DHCrypto
 from .types import Config, Entry
 
 
 class SecretError(Exception):
 	"""the secret couldn't be retrieved or decrypted, also with a new session"""
+
+
+def _decode(value: bytes, content_type: str) -> str:
+	"""
+	the secret as text: only text/* (KeePassXC: text/plain), in its charset or UTF-8.
+	A wrong encoding raises ValueError (retried, could be a wrong key), other types SecretError.
+	"""
+	media_type, *parameters = (part.strip() for part in content_type.split(';'))
+	if media_type and not media_type.lower().startswith('text/'):
+		raise SecretError(f'not a text secret ({content_type})')
+	charset = next((p.split('=', 1)[1].strip('"\' ') for p in parameters if p.lower().startswith('charset=')), 'utf-8')
+	try:
+		return value.decode(charset)
+	except LookupError:
+		# unknown charset
+		return value.decode('utf-8')
 
 
 class KeepassPasswords:
@@ -40,7 +56,7 @@ class KeepassPasswords:
 
 	config: Config
 
-	crypto: dhcrypto
+	crypto: DHCrypto
 
 	def __init__(self, config: Config | None = None, bus: MessageBus | None = None) -> None:
 
@@ -54,7 +70,7 @@ class KeepassPasswords:
 		self._entries = []
 		self._fetch_task = None
 
-		self.crypto = dhcrypto()
+		self.crypto = DHCrypto()
 
 		self.config = config
 
@@ -93,7 +109,7 @@ class KeepassPasswords:
 	def clear_session(self) -> None:
 		"""the next get_session() opens a new session, with a new key pair"""
 		self._session = None
-		self.crypto = dhcrypto()
+		self.crypto = DHCrypto()
 
 	def is_keepass_installed(self) -> bool:
 		return subprocess.call(['which', "keepassxc"], stdout=subprocess.PIPE, stderr=subprocess.PIPE) == 0
@@ -297,9 +313,10 @@ class KeepassPasswords:
 				self.clear_session()
 			try:
 				session = await self.get_session()
-				# (session, parameters, value, content type)
+				# (session, parameters = IV, value, content type)
 				result = await item_iface.call_get_secret(str(session))
-				return self.crypto.decrypt_message(result)
+				value = self.crypto.decrypt(bytes(result[1]), bytes(result[2]))
+				return _decode(value, str(result[3]) if len(result) > 3 else '')
 			except DBusError as e:
 				error = e
 				if e.type != 'org.freedesktop.Secret.Error.NoSession':

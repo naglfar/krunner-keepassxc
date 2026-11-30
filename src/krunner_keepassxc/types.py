@@ -8,6 +8,7 @@ Config = TypedDict('Config', {
 	"idle_timeout": int,
 	"autotype": str,
 	"autotype_delay": int,
+	"autotype_add_copy_action": str,
 	"clipboard_clear_delay": int,
 	"feedback": str
 })

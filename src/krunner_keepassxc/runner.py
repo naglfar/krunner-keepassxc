@@ -193,6 +193,12 @@ class KeepassRunner(ServiceInterface):
 				('totp', f'{verb} TOTP', 'accept_time_event'),
 			)
 
+		# copying instead of typing now and then, e.g. for a field that doesn't take typed input
+		if self.autotype is not None and str(self.config.get('autotype_add_copy_action', 'True')).strip().lower() != 'false':
+			actions.append(
+				('copy', 'copy password', 'edit-copy'),
+			)
+
 		return actions
 
 	@dbus_method()
@@ -270,22 +276,28 @@ class KeepassRunner(ServiceInterface):
 				self.kp.open_keepass()
 		else:
 
+			# 'copy' copies the value of the entry instead of auto-typing it
+			copy = action_id == 'copy'
+			if copy:
+				action_id = ''
+
 			# forcing action for specific entries (i.e. TOTP)
 			split_match = match_id.split(':')
 			if len(split_match) > 1:
 				match_id = split_match[0]
 				action_id = split_match[1]
 
+			output = self.copy_to_clipboard if copy else self.output
 			if action_id == 'user':
 				user = await self.kp.get_username(match_id)
-				await self.output(user, 'user name')
+				await output(user, 'user name')
 			elif action_id == 'totp':
 				totp = await self.kp.get_totp(match_id)
 				if totp:
-					await self.output(totp, 'TOTP')
+					await output(totp, 'TOTP')
 			else:
 				secret = await self.kp.get_secret(match_id)
-				await self.output(secret, 'password')
+				await output(secret, 'password')
 
 			# clear last_match to skip needless check_cache
 			self.last_match = 0

@@ -21,6 +21,7 @@ from krunner_keepassxc.types import Config, Entry
 # the dbus_method decorator wraps the methods, the originals are still reachable
 match = KeepassRunner.Match.__wrapped__  # type: ignore[attr-defined]
 run = KeepassRunner.Run.__wrapped__  # type: ignore[attr-defined]
+actions = KeepassRunner.Actions.__wrapped__  # type: ignore[attr-defined]
 
 
 def entry(label: str, user: str = '', otp: bool = False) -> Entry:
@@ -38,6 +39,10 @@ class FakeKeepass:
 		self.entries = entries
 		self.installed = installed
 		self.opened = False
+		self.otp = any(e['attributes'].get('otp') for e in entries)
+
+	async def update_properties(self) -> None:
+		pass
 
 	async def get_entries(self) -> list[Entry]:
 		return self.entries
@@ -209,6 +214,16 @@ class RunTests(unittest.IsolatedAsyncioTestCase):
 		self.assertEqual(self.clipboard.copied, ['stefan'])
 		self.assertIn('autotype failed', output.getvalue())
 
+	async def test_copy_action_copies_despite_autotype(self) -> None:
+		autotype = FakeAutotype()
+		self.runner.autotype = cast(Any, autotype)
+		await run(self.runner, self.entries[0]['path'], 'copy')
+		# on the extra TOTP entries it copies the TOTP
+		await run(self.runner, self.entries[0]['path'] + ':totp', 'copy')
+		await asyncio.gather(*self.runner._tasks)
+		self.assertEqual(autotype.typed, [])
+		self.assertEqual(self.clipboard.copied, ['secret of Mail', '123456'])
+
 	async def test_clipboard_is_cleared_after_the_delay(self) -> None:
 		self.runner.config['clipboard_clear_delay'] = 1
 		await run(self.runner, self.entries[0]['path'], '')
@@ -216,6 +231,25 @@ class RunTests(unittest.IsolatedAsyncioTestCase):
 		await asyncio.sleep(1.1)
 		self.assertEqual(self.clipboard.copied, ['secret of Mail', '<cleared>'])
 		self.assertFalse(self.runner.busy)
+
+
+class ActionsTests(unittest.IsolatedAsyncioTestCase):
+
+	async def ids(self, runner: KeepassRunner) -> list[str]:
+		return [a[0] for a in await actions(runner)]
+
+	async def test_without_autotype(self) -> None:
+		self.assertEqual(await self.ids(make_runner([entry('Mail', otp=True)])), ['user'])
+
+	async def test_copy_action_with_autotype(self) -> None:
+		runner = make_runner([entry('Mail', otp=True)], totp_as_extra_entry='False')
+		runner.autotype = cast(Any, FakeAutotype())
+		self.assertEqual(await self.ids(runner), ['user', 'totp', 'copy'])
+
+	async def test_copy_action_can_be_disabled(self) -> None:
+		runner = make_runner([entry('Mail')], autotype_add_copy_action='false')
+		runner.autotype = cast(Any, FakeAutotype())
+		self.assertEqual(await self.ids(runner), ['user'])
 
 
 class FeedbackTests(unittest.IsolatedAsyncioTestCase):

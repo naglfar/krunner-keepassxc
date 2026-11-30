@@ -80,15 +80,11 @@ class KeepassPasswords:
 			secrets = self._bus.get_proxy_object(self.BUS_NAME, '/org/freedesktop/secrets', introspection)
 			iface: Any = secrets.get_interface('org.freedesktop.Secret.Service')
 
-			if not self.crypto.active:
-				_output, session_path = await iface.call_open_session('plain', '')
-			else:
-				server_pubkey, session_path = await iface.call_open_session(
-					'dh-ietf1024-sha256-aes128-cbc-pkcs7',
-					Variant('ay', self.crypto.pubkey_as_bytes())
-				)
-				# print(['!!!', result])
-				self.crypto.set_server_public_key(server_pubkey.value)
+			server_pubkey, session_path = await iface.call_open_session(
+				'dh-ietf1024-sha256-aes128-cbc-pkcs7',
+				Variant('ay', self.crypto.pubkey_as_bytes())
+			)
+			self.crypto.set_server_public_key(server_pubkey.value)
 
 			self._session = session_path
 
@@ -303,8 +299,6 @@ class KeepassPasswords:
 				session = await self.get_session()
 				# (session, parameters, value, content type)
 				result = await item_iface.call_get_secret(str(session))
-				if not self.crypto.active:
-					return bytes(result[2]).decode('utf-8')
 				return self.crypto.decrypt_message(result)
 			except DBusError as e:
 				error = e

@@ -1,17 +1,10 @@
 import os
 
-CRYPTOGRAPHY_MISSING = False
-try:
-	from cryptography.hazmat.backends import default_backend
-	from cryptography.hazmat.primitives import hashes, padding
-	from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-	from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-
-	# from cryptography.utils import int_from_bytes, int_to_bytes
-	from cryptography.utils import int_to_bytes
-except ImportError:
-	CRYPTOGRAPHY_MISSING = True
-
+from cryptography.hazmat.backends import default_backend
+from cryptography.hazmat.primitives import hashes, padding
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from cryptography.utils import int_to_bytes
 
 # https://specifications.freedesktop.org/secret-service/latest/ch07s03.html
 
@@ -30,21 +23,15 @@ class dhcrypto:
 		0x49, 0x28, 0x66, 0x51, 0xEC, 0xE6, 0x53, 0x81, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF
 	)
 
-	active: bool = True
-
 	aes_key: bytes
 	pkey: int
 	pubkey: int
 
 	def __init__(self) -> None:
-		if CRYPTOGRAPHY_MISSING:
-			self.active = False
-		else:
+		self.DH_PRIME_1024 = int.from_bytes(self.DH_PRIME_1024_BYTES, 'big')
 
-			self.DH_PRIME_1024 = int.from_bytes(self.DH_PRIME_1024_BYTES, 'big')
-
-			self.pkey = int.from_bytes(os.urandom(128), 'big')
-			self.pubkey = pow(2, self.pkey, self.DH_PRIME_1024)
+		self.pkey = int.from_bytes(os.urandom(128), 'big')
+		self.pubkey = pow(2, self.pkey, self.DH_PRIME_1024)
 
 	def pubkey_as_bytes(self) -> bytes:
 		return int_to_bytes(self.pubkey)

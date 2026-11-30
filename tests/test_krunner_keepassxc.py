@@ -50,5 +50,23 @@ class Tests(unittest.TestCase):
 		self.assertEqual(result2, 'kanji漢字かんじ')
 		self.assertEqual(result1, result2)
 
+	def test_shared_secret_with_leading_zero_byte(self) -> None:
+		# found by trying key pairs: the shared secret starts with a zero byte (about 1 in 256)
+		client = dhcrypto()
+		server = dhcrypto()
+		while pow(server.pubkey, client.pkey, client.DH_PRIME_1024) >= 1 << (127 * 8):
+			client = dhcrypto()
+		reference = dhcryptoss()
+		reference.pkey = client.pkey
+		reference.pubkey = client.pubkey
+
+		client.set_server_public_key(server.pubkey_as_bytes())
+		reference.set_server_public_key(server.pubkey_as_bytes())
+		server.set_server_public_key(client.pubkey_as_bytes())
+
+		self.assertEqual(client.aes_key, reference.aes_key)
+		self.assertEqual(client.aes_key, server.aes_key)
+		self.assertEqual(client.decrypt_message(reference.encrypt_message('kanji漢字かんじ')), 'kanji漢字かんじ')
+
 if __name__ == '__main__':
 	unittest.main()

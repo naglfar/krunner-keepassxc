@@ -51,7 +51,9 @@ class dhcrypto:
 
 	def set_server_public_key(self, server_public_key: bytes | bytearray) -> None:
 		common_secret_int = pow(int.from_bytes(server_public_key, 'big'), self.pkey, self.DH_PRIME_1024)
-		common_secret = int_to_bytes(common_secret_int)
+		# always the full length of the prime (big-endian, leading zero bytes kept) like libsecret and
+		# KeePassXC, otherwise about 1 in 256 sessions derives a different key
+		common_secret = common_secret_int.to_bytes(len(self.DH_PRIME_1024_BYTES), 'big')
 
 		hkdf = HKDF(
 			algorithm=hashes.SHA256(),

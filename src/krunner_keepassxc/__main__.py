@@ -7,6 +7,7 @@ from krunner_keepassxc.runner import Runner
 from . import __version__
 from .config import config, read_config
 from .search import search
+from .types import Entry
 
 
 async def main() -> None:
@@ -42,11 +43,23 @@ async def main() -> None:
 	else:
 		kp = await KeepassPasswords(config)
 
+		async def entries_labeled(label: str) -> list[Entry]:
+			"""
+			the entries with this label; the extra TOTP entries of the krunner results ("… TOTP") stand
+			for their entry, but only when no entry of KeePassXC itself has that label
+			"""
+			found = [e for e in await kp.get_entries() if e["label"] == label]
+			own = [e for e in found if ':' not in e["path"]]
+			if own:
+				return own
+			# the object path without ':totp', the option decides what is shown
+			return [{**e, 'path': e["path"].split(':', 1)[0]} for e in found]
+
 		if args.list:
 			print("\n".join([f'{e["label"]} ({e["attributes"]["Path"]})' for e in await kp.get_entries()]))
 
 		elif args.user:
-			entries = list(filter(lambda e: e["label"] == args.user, await kp.get_entries()))
+			entries = await entries_labeled(args.user)
 			if len(entries) > 0:
 				for entry in entries:
 					user = await kp.get_username(entry["path"])
@@ -55,17 +68,21 @@ async def main() -> None:
 				print('Nothing found')
 
 		elif args.totp:
-			entries = list(filter(lambda e: e["label"] == args.totp, await kp.get_entries()))
+			entries = await entries_labeled(args.totp)
 			if len(entries) > 0:
+				found = False
 				for entry in entries:
 					totp = await kp.get_totp(entry["path"])
 					if totp:
+						found = True
 						print(f'{entry["label"]} ({entry["attributes"]["Path"]}): {totp}')
+				if not found:
+					print('Nothing found')
 			else:
 				print('Nothing found')
 
 		elif args.password:
-			entries = list(filter(lambda e: e["label"] == args.password, await kp.get_entries()))
+			entries = await entries_labeled(args.password)
 			if len(entries) > 0:
 				for entry in entries:
 					try:

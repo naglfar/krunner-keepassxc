@@ -13,7 +13,7 @@ from .autotype import Autotype, AutotypeError
 from .autotype import is_available as autotype_available
 from .clipboard import Clipboard
 from .commands import Command, parse
-from .keepass import KeepassPasswords, SecretError
+from .keepass import TOTP_ATTRIBUTE, KeepassPasswords, SecretError
 from .osd import show_osd
 from .search import match_hint, search
 from .types import Config, Entry
@@ -295,7 +295,7 @@ class KeepassRunner(ServiceInterface):
 		"""with a field command only the entries having that field, once (not the extra TOTP entries)"""
 		if command.field is None:
 			return entries
-		attribute = 'otp' if command.field == 'totp' else 'UserName'
+		attribute = TOTP_ATTRIBUTE if command.field == 'totp' else 'UserName'
 		return [e for e in entries if ':' not in e['path'] and e['attributes'].get(attribute)]
 
 	@staticmethod

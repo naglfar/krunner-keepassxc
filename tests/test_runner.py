@@ -29,7 +29,7 @@ def entry(label: str, user: str = '', otp: bool = False) -> Entry:
 	return cast(Entry, {
 		'label': label,
 		'path': f'/org/freedesktop/secrets/collection/x/{label.replace(" ", "_")}',
-		'attributes': {'Path': f'Root/{label}', 'URL': '', 'UserName': user, **({'otp': 'otpauth://x'} if otp else {})},
+		'attributes': {'Path': f'Root/{label}', 'URL': '', 'UserName': user, **({'TOTP': '123456'} if otp else {})},
 	})
 
 
@@ -40,7 +40,7 @@ class FakeKeepass:
 		self.entries = entries
 		self.installed = installed
 		self.opened = False
-		self.otp = any(e['attributes'].get('otp') for e in entries)
+		self.otp = any(e['attributes'].get('TOTP') for e in entries)
 
 	async def update_properties(self) -> None:
 		pass
@@ -67,7 +67,7 @@ class FakeKeepass:
 		return 'secret of ' + path.rsplit('/', 1)[1]
 
 	async def get_totp(self, path: str) -> str:
-		return '123456' if self._attribute(path, 'otp') else ''
+		return self._attribute(path, 'TOTP')
 
 
 class FakeClipboard:

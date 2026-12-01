@@ -4,12 +4,14 @@ import time
 from collections.abc import Generator
 from typing import Any, Self, cast
 
-import pyotp
 from dbus_fast import DBusError, Variant
 from dbus_fast.aio import MessageBus
 
 from .dhcrypto import DHCrypto
 from .types import Config, Entry
+
+# read-only attribute of KeePassXC with the current TOTP code
+TOTP_ATTRIBUTE = 'TOTP'
 
 
 class SecretError(Exception):
@@ -207,20 +209,17 @@ class KeepassPasswords:
 						'attributes': attr
 					})
 
-					try:
-						if attr['otp']:
-							otp = True
+					# KeePassXC (>= 2.7) adds the current code as TOTP for every entry with a valid TOTP setup,
+					# the secret itself (otp) is a protected attribute and not exposed anymore since KeePassXC 2.8
+					if attr.get(TOTP_ATTRIBUTE):
+						otp = True
 
-							if "totp_as_extra_entry" in self.config and self.config["totp_as_extra_entry"].lower() != 'false':
-								entries.append({
-									'label': label + ' TOTP',
-									'path': item_path + ':totp',
-									'attributes': attr
-								})
-
-					except KeyError:
-						# print(e)
-						pass
+						if "totp_as_extra_entry" in self.config and self.config["totp_as_extra_entry"].lower() != 'false':
+							entries.append({
+								'label': label + ' TOTP',
+								'path': item_path + ':totp',
+								'attributes': attr
+							})
 
 		except DBusError as e:
 			# keepassxc not running	or database closed
@@ -251,15 +250,25 @@ class KeepassPasswords:
 		return await self.get_attribute(path, 'UserName')
 
 	async def get_totp(self, path: str) -> str:
-		totp = ""
-		attr = await self.get_attribute(path, 'otp')
-		if attr:
-			try:
-				totp = cast(pyotp.TOTP, pyotp.parse_uri(attr)).now()
-			except ValueError as e:
-				print(f'invalid TOTP configuration: {e}', flush=True)
+		"""
+		the current TOTP code, read from KeePassXC each time: the cached attributes hold the code
+		of the time they were fetched
+		"""
+		if not await self.get_attribute(path, TOTP_ATTRIBUTE):
+			return ''
+		try:
+			return (await self._item_attributes(path)).get(TOTP_ATTRIBUTE, '')
+		except DBusError as e:
+			# e.g. the database was locked meanwhile
+			print(f'could not get the TOTP: {e}', flush=True)
+			return ''
 
-		return totp
+	async def _item_attributes(self, path: str) -> dict[str, str]:
+		introspection = await self._bus.introspect(self.BUS_NAME, path)
+		item = self._bus.get_proxy_object(self.BUS_NAME, path, introspection)
+		properties_iface: Any = item.get_interface('org.freedesktop.DBus.Properties')
+		attributes = await properties_iface.call_get('org.freedesktop.Secret.Item', 'Attributes')
+		return dict(attributes.value)
 
 	async def get_secret(self, path: str) -> str:
 

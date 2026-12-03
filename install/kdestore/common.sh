@@ -9,6 +9,10 @@ BIN="$BIN_DIR/krunner-keepassxc"
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 DBUS_SERVICE_FILE="$DATA_HOME/dbus-1/services/$SERVICE_NAME.service"
 DESKTOP_FILE="$DATA_HOME/krunner/dbusplugins/krunner-keepassxc.desktop"
+# application entry, only for the app ID the service registers with the XDG desktop portals
+APP_DESKTOP_FILE="$DATA_HOME/applications/$SERVICE_NAME.desktop"
+# unpacked by the binary (nuitka onefile) on first start, one directory per build
+CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/krunner-keepassxc"
 
 has() { command -v "$1" >/dev/null 2>&1; }
 info() { printf '%s\n' "$*"; }
@@ -134,6 +138,14 @@ check_wl_clipboard() {
 }
 
 # previous installation methods: systemd user unit or autostart entry
+remove_unpacked() {
+	# only after the running instance was stopped, it uses these files
+	if [ -d "$CACHE_DIR" ] && ! rm -rf "$CACHE_DIR"; then
+		warn "could not remove $CACHE_DIR"
+	fi
+	return 0
+}
+
 cleanup_legacy() {
 	if has systemctl && systemctl --user cat krunner-keepassxc.service >/dev/null 2>&1; then
 		systemctl --user disable --now krunner-keepassxc.service >/dev/null 2>&1 \

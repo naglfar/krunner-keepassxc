@@ -42,10 +42,16 @@ shiv = """shiv \
 		-e krunner_keepassxc.__main__:cli \
 		--output-file dist/krunner-keepassxc.pyz \
 		."""
-nuitka = """cd src && uv run python -m nuitka \
+# unpacked once per build into ~/.cache/krunner-keepassxc/<version>-<hash of the sources and dependencies>
+# instead of a new /tmp/onefile_* directory per start: a stable path for KeePassXC's access dialog
+# and notifications, and a faster start; the hash keeps rebuilds of the same version apart
+nuitka = """version=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])') \
+        && build=$(cat uv.lock $(find src/krunner_keepassxc -name '*.py' | sort) | sha256sum | cut -c1-12) \
+        && cd src && uv run python -m nuitka \
         --output-dir=../dist \
         --output-filename="krunner-keepassxc" \
         --mode=onefile \
+        --onefile-tempdir-spec="{CACHE_DIR}/krunner-keepassxc/$version-$build" \
         --include-distribution-metadata=krunner-keepassxc \
         --python-flag=-m \
         krunner_keepassxc

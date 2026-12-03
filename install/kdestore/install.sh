@@ -11,7 +11,7 @@ cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" || { echo "error: can't cha
 refuse_root
 
 # check the package before changing anything, so a broken download leaves the old installation intact
-for file in krunner-keepassxc krunner-keepassxc.desktop "$SERVICE_NAME.service"; do
+for file in krunner-keepassxc krunner-keepassxc.desktop "$SERVICE_NAME.service" "$SERVICE_NAME.desktop"; do
 	[ -f "$file" ] || die "$file is missing, please extract the complete archive"
 done
 
@@ -24,13 +24,17 @@ info "installed $BIN"
 install_file krunner-keepassxc.desktop "$DESKTOP_FILE" 644 || die "could not install $DESKTOP_FILE"
 sed "s|##exec##|$(sed_escape "$(dbus_exec_line)")|" "$SERVICE_NAME.service" | write_file "$DBUS_SERVICE_FILE" 644 \
 	|| die "could not install $DBUS_SERVICE_FILE"
-info "installed the krunner plugin and its D-Bus activation file"
+sed "s|##exec##|$(sed_escape "$(dbus_exec_line)")|" "$SERVICE_NAME.desktop" | write_file "$APP_DESKTOP_FILE" 644 \
+	|| die "could not install $APP_DESKTOP_FILE"
+info "installed the krunner plugin, its D-Bus activation file and application entry"
 
 # activate: let the bus know the activation file first, then stop a still running (old) instance,
 # the next search starts the new one; stopping earlier would allow a search in between to start the old one again
 reload_session_bus
 stop_running_instance
 reload_krunner_plugins
+# the unpacked files of previous builds, the new binary unpacks itself on the next start
+remove_unpacked
 
 check_wl_clipboard
 

@@ -78,7 +78,7 @@ If the compositor offers libei's text input (libei >= 1.6) the text is sent as c
 If auto-type fails for any reason the value is copied to the clipboard instead.
 
 ### Other Information:
-This is a python application communicating with krunner through D-Bus. It is started on demand by the D-Bus session bus (D-Bus activation) the first time krunner queries it, so no autostart entry or systemd unit is required. The install script places the executable at `~/.local/bin/krunner-keepassxc` (you can run this for the CLI) and a D-Bus service file at `~/.local/share/dbus-1/services/de.naglfar.krunner-keepassxc.service`. Older installations using a systemd user unit or an autostart entry are cleaned up by the install script.
+This is a python application communicating with krunner through D-Bus. It is started on demand by the D-Bus session bus (D-Bus activation) the first time krunner queries it, so no autostart entry or systemd unit is required. The install script places the executable at `~/.local/bin/krunner-keepassxc` (you can run this for the CLI) a D-Bus service file at `~/.local/share/dbus-1/services/de.naglfar.krunner-keepassxc.service` and a hidden application entry at `~/.local/share/applications/de.naglfar.krunner-keepassxc.desktop` (names the service in the XDG desktop portals, e.g. during auto-type). On its first start the binary unpacks itself to `~/.cache/krunner-keepassxc/`. Older installations using a systemd user unit or an autostart entry are cleaned up by the install script.
 
 
 ## more manual ways of getting started ##
@@ -122,3 +122,6 @@ $ cp install/de.naglfar.krunner-keepassxc.service ~/.local/share/dbus-1/services
 $ busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig
 ```
 The session bus will now start krunner-keepassxc as soon as krunner sends its first query.
+
+### application entry (optional, for auto-type on Wayland) ###
+edit `Exec` in [`install/de.naglfar.krunner-keepassxc.desktop`](install/de.naglfar.krunner-keepassxc.desktop) like in the D-Bus service file and copy it to `~/.local/share/applications/`. It isn't shown in the application menu, it only gives the service a name in the XDG desktop portals (Plasma shows "krunner-keepassxc" instead of "An unidentifiable application" when auto-type starts, needs xdg-desktop-portal >= 1.19).

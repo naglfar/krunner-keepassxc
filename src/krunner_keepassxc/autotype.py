@@ -39,6 +39,7 @@ PORTAL_PATH = '/org/freedesktop/portal/desktop'
 IFACE_REMOTE_DESKTOP = 'org.freedesktop.portal.RemoteDesktop'
 IFACE_REQUEST = 'org.freedesktop.portal.Request'
 IFACE_SESSION = 'org.freedesktop.portal.Session'
+IFACE_REGISTRY = 'org.freedesktop.host.portal.Registry'
 
 DEVICE_KEYBOARD = 1
 PERSIST_UNTIL_REVOKED = 2
@@ -130,6 +131,19 @@ class _Portal:
 		self.session: str | None = None
 		self._pending: dict[str, asyncio.Future] = {}
 		self.bus.add_message_handler(self._on_message)
+
+	async def register(self, app_id: str) -> bool:
+		"""
+		tell the portals which application this is (xdg-desktop-portal >= 1.19), otherwise a D-Bus activated
+		service has no app ID ("An unidentifiable application" in Plasma's remote control notification).
+		Has to be the first portal call of the connection; app_id is the name of a .desktop file.
+		"""
+		try:
+			await self._call(PORTAL_BUS, PORTAL_PATH, IFACE_REGISTRY, 'Register', 'sa{sv}', [app_id, {}])
+		except AutotypeError as e:
+			print(f'autotype: could not register the app ID {app_id} with the portal: {e}', flush=True)
+			return False
+		return True
 
 	async def setup(self) -> None:
 		await self._call('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'AddMatch', 's',
@@ -521,8 +535,11 @@ class _X11Keyboard:
 
 class Autotype:
 
-	def __init__(self, app_name: str, delay: float = 0.3, key_delay: float = 0.01, timeout: float = 120) -> None:
+	def __init__(self, app_name: str, delay: float = 0.3, key_delay: float = 0.01, timeout: float = 120,
+			app_id: str | None = None) -> None:
 		self.app_name = app_name
+		# registered with the portal, see _Portal.register(); None after it failed (older portal)
+		self.app_id = app_id
 		self.delay = delay
 		self.key_delay = key_delay
 		self.timeout = timeout
@@ -565,6 +582,10 @@ class Autotype:
 			portal = _Portal(bus, self.timeout)
 			connection = None
 			try:
+				# a new connection each time, so the registration is always its first portal call
+				if self.app_id and not await portal.register(self.app_id):
+					# not supported (older portal) or no .desktop file, don't log it on every use
+					self.app_id = None
 				try:
 					token = await portal.start(self.tokens.load())
 				except AutotypeError:

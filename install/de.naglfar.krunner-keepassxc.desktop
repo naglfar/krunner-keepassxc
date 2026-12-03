@@ -1,0 +1,12 @@
+[Desktop Entry]
+# identifies krunner-keepassxc to the XDG desktop portals (registered as app ID
+# de.naglfar.krunner-keepassxc), e.g. in Plasma's "Remote Control Started" notification
+# during auto-type; not shown in the application menu
+# copy to ~/.local/share/applications/, Exec as in the D-Bus service file
+Type=Application
+Name=krunner-keepassxc
+Comment=KeePassXC entries in KRunner
+Icon=keepassxc
+Exec=/path/to/krunner-keepassxc run
+NoDisplay=true
+Terminal=false

@@ -11,7 +11,7 @@ refuse_root
 
 # activation file first, so no search can start the service again in the meantime
 failed=0
-for file in "$DBUS_SERVICE_FILE" "$DESKTOP_FILE" "$BIN"; do
+for file in "$DBUS_SERVICE_FILE" "$DESKTOP_FILE" "$APP_DESKTOP_FILE" "$BIN"; do
 	if ! rm -f "$file"; then
 		warn "could not remove $file"
 		failed=1
@@ -22,6 +22,7 @@ cleanup_legacy
 reload_session_bus
 stop_running_instance
 reload_krunner_plugins
+remove_unpacked
 
 if [ "$failed" -ne 0 ]; then
 	die "some files could not be removed, see above"

@@ -58,7 +58,7 @@ class KeepassRunner(ServiceInterface):
 		self._command_autotype: Autotype | None = None
 		if str(self.config.get('autotype', 'false')).lower() == 'true':
 			if autotype_available():
-				self.autotype = Autotype(self.app_name, delay=int(self.config.get('autotype_delay', 300)) / 1000)
+				self.autotype = Autotype(self.app_name, delay=int(self.config.get('autotype_delay', 300)) / 1000, app_id=BUS_NAME)
 			else:
 				print('autotype enabled but not available (needs libei on Wayland or libXtst on X11), using the clipboard', flush=True)
 		# heading of the result group in krunner, overrides the Name of the .desktop file
@@ -156,7 +156,7 @@ class KeepassRunner(ServiceInterface):
 	def _typer(self) -> Autotype | None:
 		"""the auto-type backend for the type command, also when auto-type is disabled in the settings"""
 		if self.autotype is None and self._command_autotype is None and autotype_available():
-			self._command_autotype = Autotype(self.app_name, delay=int(self.config.get('autotype_delay', 300)) / 1000)
+			self._command_autotype = Autotype(self.app_name, delay=int(self.config.get('autotype_delay', 300)) / 1000, app_id=BUS_NAME)
 		return self.autotype or self._command_autotype
 
 	async def output(self, string: str, what: str = 'password', force_type: bool = False) -> None:

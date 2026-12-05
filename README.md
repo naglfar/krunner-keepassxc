@@ -1,16 +1,14 @@
 # <img src="https://raw.githubusercontent.com/naglfar/krunner-keepassxc/master/logo.svg" width="64" height="64"/> krunner-keepassxc
 
-A krunner plugin to copy keepassxc entries to clipboard using its Freedesktop.org Secret Service dbus integration.
-
-> :warning: with one of the newer versions (^2.7.1) keepassxc will turn off secret service integration until you disable kwallet. Either that or the newer versions of KDE plasma (^5.25) turn kwallet on if it used to be off. Not sure, but if the plugin suddenly stops working this might be the reason.
+A krunner plugin to copy or auto-type keepassxc entries using the Freedesktop.org Secret Service dbus integration.
 
 ## Usage
-You can install the plugin through the krunner settings dialog or alternatively find it on the [web store](https://store.kde.org/p/1414906/), download the archive, extract and run the `install.sh`, which should get everything up and running.
+You can install the plugin through the krunner settings dialog or alternatively find it on the [web store](https://store.kde.org/p/1414906/), download the archive, extract and run the `install.sh`, which will get everything up and running.
 
 ### Requirements:
-- Python 3.14 (probably runs with 3.10+)
 - KeepassXC >= 2.7 installed and configured for Freedesktop.org Secret Service access (See below)
 - recommended, Wayland: `wl-clipboard` >= 2.3.0, copied secrets are then marked as passwords (`wl-copy --sensitive`) and kept out of the Klipper history. Without it the plugin copies through Klipper's D-Bus interface, then **secrets end up in Klipper's history, which by default is also saved to disk**
+- For development: Python 3.14 (probably runs with 3.10+)
 
 ### Enable Secret Service in KeepassXC:
 * Open KeepassXC client

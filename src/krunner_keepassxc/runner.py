@@ -44,6 +44,8 @@ class KeepassRunner(ServiceInterface):
 		# shares the bus connection, the backend is picked on first use
 		self.cp = Clipboard(bus)
 		self.last_match = 0
+		# set by krunner through SetActivationToken right before Run
+		self.activation_token = ''
 
 		self._tasks: set[asyncio.Task] = set()
 		self._clear_task: asyncio.Task | None = None
@@ -311,14 +313,23 @@ class KeepassRunner(ServiceInterface):
 		return f'KeePassXC: {verb} {what}'
 
 	@dbus_method()
+	def SetActivationToken(self, token: DBusStr) -> None:
+		"""krunner sends an xdg-activation token right before Run"""
+		self._touch()
+		self.activation_token = token
+
+	@dbus_method()
 	async def Run(self, match_id: DBusStr, action_id: DBusStr) -> DBusVariant:
 		self._touch()
+
+		# the token belongs to this Run only
+		activation_token, self.activation_token = self.activation_token, ''
 
 		# matchId is data from Match, actionId is secondary action or empty for primary
 		if len(match_id) == 0:
 			# empty match_id means error of some kind
 			if self.empty_action == 'open-keepassxc':
-				self.kp.open_keepass()
+				self.kp.open_keepass(activation_token)
 		else:
 
 			# the match id is the object path plus the field and mode of the extra TOTP entries

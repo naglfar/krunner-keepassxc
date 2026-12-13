@@ -23,6 +23,7 @@ from krunner_keepassxc.types import Config, Entry
 match = KeepassRunner.Match.__wrapped__  # type: ignore[attr-defined]
 run = KeepassRunner.Run.__wrapped__  # type: ignore[attr-defined]
 actions = KeepassRunner.Actions.__wrapped__  # type: ignore[attr-defined]
+set_activation_token = KeepassRunner.SetActivationToken.__wrapped__  # type: ignore[attr-defined]
 
 
 def entry(label: str, user: str = '', otp: bool = False) -> Entry:
@@ -51,8 +52,9 @@ class FakeKeepass:
 	def is_keepass_installed(self) -> bool:
 		return self.installed
 
-	def open_keepass(self) -> None:
+	def open_keepass(self, activation_token: str = '') -> None:
 		self.opened = True
+		self.activation_token = activation_token
 
 	def mark_stale(self) -> None:
 		self.stale = True
@@ -172,6 +174,24 @@ class MatchTests(unittest.IsolatedAsyncioTestCase):
 		cast(FakeKeepass, runner.kp).opened = False
 		await run(runner, '', '')
 		self.assertFalse(cast(FakeKeepass, runner.kp).opened)
+
+	async def test_activation_token_is_passed_to_keepassxc_once(self) -> None:
+		runner = make_runner([])
+		kp = cast(FakeKeepass, runner.kp)
+		await match(runner, 'mail')
+		set_activation_token(runner, 'kwin-42')
+		await run(runner, '', '')
+		self.assertEqual(kp.activation_token, 'kwin-42')
+		# a later Run without a new token from krunner doesn't reuse it
+		await match(runner, 'mail')
+		await run(runner, '', '')
+		self.assertEqual(kp.activation_token, '')
+
+	async def test_activation_token_of_an_entry_run_is_not_kept(self) -> None:
+		runner = make_runner([entry('Mail')])
+		set_activation_token(runner, 'kwin-42')
+		await run(runner, entry('Mail')['path'], '')
+		self.assertEqual(runner.activation_token, '')
 
 
 class RunTests(unittest.IsolatedAsyncioTestCase):

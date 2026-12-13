@@ -1,4 +1,5 @@
 import asyncio
+import os
 import subprocess
 import time
 from collections.abc import Generator
@@ -116,10 +117,13 @@ class KeepassPasswords:
 	def is_keepass_installed(self) -> bool:
 		return subprocess.call(['which', "keepassxc"], stdout=subprocess.PIPE, stderr=subprocess.PIPE) == 0
 
-	def open_keepass(self) -> None:
+	def open_keepass(self, activation_token: str = '') -> None:
+		env = {k: v for k, v in os.environ.items() if k != 'XDG_ACTIVATION_TOKEN'}
+		if activation_token:
+			env['XDG_ACTIVATION_TOKEN'] = activation_token
 		# own process group, so keepassxc is not affected by signals to this service; output is never read,
 		# so don't attach pipes that could fill up and block it
-		subprocess.Popen(['keepassxc'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, process_group=0)
+		subprocess.Popen(['keepassxc'], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, process_group=0)
 
 	async def update_properties(self) -> None:
 		"""

@@ -75,6 +75,16 @@ If the compositor offers libei's text input (libei >= 1.6) the text is sent as c
 
 If auto-type fails for any reason the value is copied to the clipboard instead.
 
+### KeePassXC's confirmation dialog opens in the background (Wayland)
+If KeePassXC asks to confirm access or to unlock the database, its dialog may open behind the active window. This happens on Wayland when KWin's focus stealing prevention is set to "Medium" or higher. There currently is no good way for the plugin to solve this. I proposed an update to the spec ([xdg-specs#285](https://gitlab.freedesktop.org/xdg/xdg-specs/-/work_items/285)) but it's not likely anything will happen anytime soon.
+
+Until this is possible, a window rule lets these dialogs come to the front. In System Settings → Window Management → Window Rules, add a new rule:
+- **Window class (application):** `Exact match` `org.keepassxc.KeePassXC`
+- **Window title:** `Regular expression` `^(KeePassXC - +(Browser )?Access Request|Unlock Database - KeePassXC)$`
+- Add the property **Focus stealing prevention**, set it to `Force` `None`
+
+The main window of KeePassXC is not affected. The titles are those of the English user interface; with KeePassXC in another language, use the titles of its dialogs instead. The same rule also covers the access confirmation of the KeePassXC-Browser extension.
+
 ### Other Information:
 This is a python application communicating with krunner through D-Bus. It is started on demand by the D-Bus session bus (D-Bus activation) the first time krunner queries it, so no autostart entry or systemd unit is required. The install script places the executable at `~/.local/bin/krunner-keepassxc` (you can run this for the CLI) a D-Bus service file at `~/.local/share/dbus-1/services/de.naglfar.krunner-keepassxc.service` and a hidden application entry at `~/.local/share/applications/de.naglfar.krunner-keepassxc.desktop` (names the service in the XDG desktop portals, e.g. during auto-type). On its first start the binary unpacks itself to `~/.cache/krunner-keepassxc/`. Older installations using a systemd user unit or an autostart entry are cleaned up by the install script.
 
